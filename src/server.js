@@ -17,12 +17,13 @@ const sqlRoutes = require('./routes/sql');
 const aiRoutes = require('./routes/ai');
 const reportRoutes = require('./routes/reports');
 const moderationAdminRoutes = require('./routes/moderation-admin');
+const relayRoutes = require('./routes/relay');
 const { ApiError } = require('./gateway');
 const { realnameRequired } = require('./client-context');
 const { log, requestContext } = require('./logging');
 
 // Express 4 does not forward rejected route/middleware promises automatically.
-for (const router of [authRoutes, userRoutes, postRoutes, commentRoutes, terminalRoutes, auditRoutes, cloudRoutes, sqlRoutes, aiRoutes, reportRoutes, moderationAdminRoutes]) {
+for (const router of [authRoutes, userRoutes, postRoutes, commentRoutes, terminalRoutes, auditRoutes, cloudRoutes, sqlRoutes, aiRoutes, reportRoutes, moderationAdminRoutes, relayRoutes]) {
   for (const layer of router.stack) {
     for (const handler of layer.route ? layer.route.stack : [layer]) {
       const original = handler.handle;
@@ -62,6 +63,8 @@ app.get('/api/health', (_req, res) =>
 
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
+// relay 授权票据：/grants 自带 Bearer + 实名门槛；/introspect 用 relay 客户端 Basic 认证。
+app.use('/api/relay', relayRoutes);
 // 实名门槛：没有已验证手机号时，以下联网服务一律 403 realname.required。
 // 只挂在挂载层，不改业务路由内部；/api/users（含注销）与 /api/auth 不在此列。
 app.use('/api', realnameRequired, postRoutes);

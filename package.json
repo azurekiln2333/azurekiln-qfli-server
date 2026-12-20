@@ -8,6 +8,7 @@
     "start": "node --env-file-if-exists=.env src/server.js",
     "dev": "node --watch --env-file-if-exists=.env src/server.js",
     "lint": "node scripts/check.mjs",
+    "test": "node --test",
     "link-user": "node --env-file-if-exists=.env scripts/link-user.js"
   },
   "dependencies": {

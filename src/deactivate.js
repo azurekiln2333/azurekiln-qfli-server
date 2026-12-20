@@ -98,6 +98,13 @@ async function deleteUserRows(tx, userId) {
   await tx.prepare('DELETE FROM task_claims WHERE user_id = ?').run(userId);
   await tx.prepare('DELETE FROM point_ledger WHERE user_id = ?').run(userId);
   await tx.prepare('DELETE FROM redemptions WHERE user_id = ?').run(userId);
+  // relay 授权票据跟真实会话绑定：先删票据，再删会话，挂起未消费的票据立即失效。
+  try {
+    await tx.prepare('DELETE FROM relay_grants WHERE user_id = ?').run(userId);
+  } catch (err) {
+    // 表不存在（旧部署未迁移）时跳过，不影响注销。
+    if (!/no such table|doesn't exist/i.test(err.message)) throw err;
+  }
   await tx.prepare('DELETE FROM auth_sessions WHERE user_id = ?').run(userId);
   for (const table of ['user_moderation', 'publish_rate']) {
     try {
