@@ -68,7 +68,7 @@ function hasVerifiedPhone(claims) {
 // 需要已验证手机号才能使用的挂载前缀（本地教程不走服务端，不受影响）。
 const GATED_PREFIXES = [
   '/api/zones', '/api/tags', '/api/posts', '/api/comments', '/api/reports',
-  '/api/cloud', '/api/terminal', '/api/sql', '/api/ai',
+  '/api/cloud', '/api/terminal', '/api/sql', '/api/ai', '/api/relay/grants',
 ];
 
 function gatedPath(path) {

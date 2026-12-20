@@ -129,7 +129,30 @@ PUBLISH_RATE_PER_MINUTE=3
 PUBLISH_RATE_PER_DAY=20
 COMMENT_RATE_PER_MINUTE=10
 COMMENT_RATE_PER_DAY=100
+QFLI_RELAY_CLIENT_ID=relay 服务使用的客户端标识
+QFLI_RELAY_CLIENT_SECRET=relay 服务使用的客户端密钥
+QFLI_RELAY_ISSUER=https://qfli.suanxiwanjie.cn
 ```
+
+## 远程电脑账号绑定（relay grant）
+
+QFLI 只向已登录、已验证手机号的用户签发 60 秒单次 grant。
+QFLI JWT 不发送给 relay，relay 也不校验 QFLI JWT。
+relay 用服务端 Basic 凭据调用 `/api/relay/introspect`，校验
+`iss`、`sub`、`aud`、`scope`、`exp` 后签发自己的令牌。
+
+- `POST /api/relay/grants`：Bearer QFLI JWT，JSON `audience=cloudterminal-relay`、`scope=relay.connect`。
+- `POST /api/relay/introspect`：Basic `QFLI_RELAY_CLIENT_ID:QFLI_RELAY_CLIENT_SECRET`，JSON `grant`。
+- 服务启动时自动创建 `relay_grants` 表；只存 grant 的 SHA-256，不存明文。
+- grant 与 `auth_sessions`、`users` 绑定。登出、注销或会话过期后，未消费的 grant 自动失效。
+- 票据过期后按懒清理删除；已消费记录保留一小时用于并发判定，然后删除。
+
+回滚：停止 QFLI 服务，确认没有使用中的 grant，再执行
+`DROP TABLE relay_grants`。回滚后 relay 换票会失败，手机账号绑定不可用，
+手动配对流程不受影响。
+
+`QFLI_RELAY_ISSUER` 留空时回退 `PUBLIC_BASE_URL`。
+缺少客户端凭据或 issuer 时，两个接口都返回 503，不会降级放行。
 
 `MODERATION_*` 未配置时，发帖、评论、昵称/简介修改等发布类请求一律返回 503 `moderation.unavailable`，
 浏览类接口不受影响。这是有意的 failClosed 行为：审核服务不可用时不允许发布。

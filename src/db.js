@@ -6,6 +6,7 @@ const { migrateSqlite, migrateMysql } = require('./identity-migration');
 const { migrateSqliteUserIds, migrateMysqlUserIds } = require('./user-id-migration');
 const { migrateSqliteEntityIds, migrateMysqlEntityIds } = require('./entity-id-migration');
 const { migrateModerationSqlite, migrateModerationMysql } = require('./moderation-migration');
+const { migrateRelayGrantsSqlite, migrateRelayGrantsMysql } = require('./relay-grant-migration');
 const { createId } = require('./entity-id');
 
 // 审计留存期：与 src/audit.js 的 RETENTION_DAYS 同源，避免代码与清理口径不一致。
@@ -279,6 +280,9 @@ CREATE TABLE IF NOT EXISTS terminal_coord (
 
   migrateSqlite(sqlite, dataDir);
   migrateSqliteUserIds(sqlite, dataDir);
+  // 必须在用户 ID 迁移之后建：relay_grants 的 user_id/session_id 是 VARCHAR(37)/VARCHAR(64)，
+  // 提前建会让旧库的整数 user_id 重建找不到引用列。
+  migrateRelayGrantsSqlite(sqlite);
   sqlite.prepare("INSERT OR IGNORE INTO terminal_coord (key, version, updated_at) VALUES ('pool', 1, 0)").run();
   db.entityIdsMigrated = migrateSqliteEntityIds(sqlite, dataDir);
   const slotColumns = sqlite.prepare('PRAGMA table_info(terminal_slots)').all().map(column => column.name);
@@ -484,6 +488,8 @@ async function initMysql(pool, cfg) {
   await migrateMysqlUserIds(pool, path.join(__dirname, '..', 'data'));
   db.entityIdsMigrated = await migrateMysqlEntityIds(pool, path.join(__dirname, '..', 'data'));
   for (const sql of ddl.slice(1)) await pool.query(sql);
+  // 建在 users/auth_sessions 定型之后，避免旧库迁移时多出一张不合规的引用表。
+  await migrateRelayGrantsMysql(pool);
   const [taskColumns] = await pool.query('SHOW COLUMNS FROM task_config');
   if (!taskColumns.some(column => column.Field === 'event_key')) {
     await pool.query("ALTER TABLE task_config ADD COLUMN event_key VARCHAR(32) NOT NULL DEFAULT ''");
