@@ -13,7 +13,7 @@ gateway_user_id  -- 网关 userinfo 的 sub，唯一、区分大小写
 
 用户名、密码、邮箱、手机号、昵称、头像、简介、角色、华为 OpenID / UnionID 都由网关保存。
 
-所有业务主键和关联 ID 都使用字符串：`user_`（用户）、`proj_`（云项目）、`post_`（帖子）、`comment_`（评论）、`zone_`（专区）、`audit_`（审计），后缀均为 32 位随机十六进制字符。用户在 MySQL 使用 `VARCHAR(37)`，其余业务实体使用 `VARCHAR(48)`，不使用自增 ID。计数、积分和时间戳仍是数值。
+所有业务主键和关联 ID 都使用字符串：`user_`（用户）、`proj_`（云项目）、`aproj_`（账号项目清单）、`post_`（帖子）、`comment_`（评论）、`zone_`（专区）、`audit_`（审计），后缀均为 32 位随机十六进制字符。用户在 MySQL 使用 `VARCHAR(37)`，其余业务实体使用 `VARCHAR(48)`，不使用自增 ID。计数、积分和时间戳仍是数值。
 QFLI 不保存密码，不把华为 OpenID 当成 gateway_user_id。
 
 - `user_state`：本站积分、签到状态、本站创建时间。
@@ -288,6 +288,27 @@ bash /root/qfli-sqlbox-bootstrap.sh --business-env /www/wwwroot/azurekiln-qfli-s
 | `GET/POST/PATCH /api/users/admin/rewards[/:id]` | 管理员维护兑换项、库存及上架状态 |
 | `GET/PATCH /api/users/admin/redemptions[/:id]` | 管理员查看兑换记录并标记已交付 |
 | `GET /api/users/me/posts` | 本站帖子 |
+
+### 账号项目清单
+
+登录并开启项目同步后，App 把项目基本信息存到这里。清单不存代码，也不接收任何平台令牌。
+带用户名、密码或查询参数的仓库地址会被拒绝。实名门槛与云项目相同。
+
+| 路径 | 内容 |
+| --- | --- |
+| `GET /api/projects?since=<cursor>` | `{items,cursor,full}`；不带 `since` 返回完整清单，带上则只返回之后变过的项目，含移走标记 |
+| `PUT /api/projects/:id` | 新增或修改；`{baseVersion,name,primary,mirrors,defaultBranch,forkOf,cloudProjectId}`，新增时 `baseVersion` 为 0 |
+| `DELETE /api/projects/:id?version=N` | 只从清单移走，不动仓库和文件 |
+| `PUT\|DELETE /api/projects/:id/devices/:deviceId` | 记录或移除一台设备，`{name,state}`，`state` 为 `partial` 或 `complete` |
+
+- 项目编号由客户端生成，格式为 `aproj_` 加 32 位随机十六进制字符。断网时也能先建好，联网再传。
+- `primary` 和 `mirrors` 的每一项是 `{provider,url,repoId?}`。
+- `full` 为 `true` 时，客户端用这次结果替换整张清单。数据库从备份恢复后会出现这种情况。
+- 409 带 `current`，内容是服务器上的当前项目。`project.version_conflict` 表示别的设备先改了，
+  `project.duplicate` 表示同一个仓库或云项目已经在清单里，客户端改用 `current` 的编号。
+
+表由启动迁移自动创建：`account_projects`、`account_project_devices`、`account_project_cursors`。
+只新增表，不改动旧表。回滚到旧镜像时这三张表可以留着，旧版本不会读写它们。
 
 ### 内容审核与社区治理（2026-11 合规整改）
 
