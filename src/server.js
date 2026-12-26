@@ -13,6 +13,7 @@ const commentRoutes = require('./routes/comments');
 const terminalRoutes = require('./routes/terminal');
 const auditRoutes = require('./routes/audit');
 const cloudRoutes = require('./routes/cloud');
+const projectRoutes = require('./routes/projects');
 const sqlRoutes = require('./routes/sql');
 const aiRoutes = require('./routes/ai');
 const reportRoutes = require('./routes/reports');
@@ -23,7 +24,7 @@ const { realnameRequired } = require('./client-context');
 const { log, requestContext } = require('./logging');
 
 // Express 4 does not forward rejected route/middleware promises automatically.
-for (const router of [authRoutes, userRoutes, postRoutes, commentRoutes, terminalRoutes, auditRoutes, cloudRoutes, sqlRoutes, aiRoutes, reportRoutes, moderationAdminRoutes, relayRoutes]) {
+for (const router of [authRoutes, userRoutes, postRoutes, commentRoutes, terminalRoutes, auditRoutes, cloudRoutes, projectRoutes, sqlRoutes, aiRoutes, reportRoutes, moderationAdminRoutes, relayRoutes]) {
   for (const layer of router.stack) {
     for (const handler of layer.route ? layer.route.stack : [layer]) {
       const original = handler.handle;
@@ -72,6 +73,7 @@ app.use('/api', realnameRequired, commentRoutes);
 app.use('/api/terminal', realnameRequired, terminalRoutes);
 app.use('/api/sql', realnameRequired, sqlRoutes);
 app.use('/api', realnameRequired, cloudRoutes);
+app.use('/api', realnameRequired, projectRoutes);
 app.use('/api', auditRoutes);
 app.use('/api', realnameRequired, reportRoutes);
 app.use('/api/admin', moderationAdminRoutes);
