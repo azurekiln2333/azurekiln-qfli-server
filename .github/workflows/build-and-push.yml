@@ -37,6 +37,39 @@ jobs:
       - name: Validate
         run: node scripts/ci-common.mjs verify
 
+  # Production runs MySQL, and a failed startup migration keeps the server down.
+  # The database is a throwaway service container.
+  project-registry-mysql:
+    runs-on: ubuntu-24.04
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci_only_root
+          MYSQL_DATABASE: qfli_projects_test
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h127.0.0.1 -uroot -pci_only_root --silent"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.15.0"
+          cache: npm
+      - run: npm ci
+      - name: Run the project list tests on MySQL
+        env:
+          QFLI_TEST_MYSQL: "1"
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_PORT: "3306"
+          MYSQL_USER: root
+          MYSQL_PASSWORD: ci_only_root
+          MYSQL_DATABASE: qfli_projects_test
+        run: node --test test/project-registry.test.js
+
   image:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: verify

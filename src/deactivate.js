@@ -93,6 +93,9 @@ async function deleteUserRows(tx, userId) {
   await tx.prepare('DELETE FROM post_tags WHERE post_id IN (SELECT id FROM posts WHERE user_id = ?)').run(userId);
   await tx.prepare('DELETE FROM posts WHERE user_id = ?').run(userId);
   await tx.prepare('DELETE FROM cloud_projects WHERE user_id = ?').run(userId);
+  await tx.prepare('DELETE FROM account_project_devices WHERE user_id = ?').run(userId);
+  await tx.prepare('DELETE FROM account_projects WHERE user_id = ?').run(userId);
+  await tx.prepare('DELETE FROM account_project_cursors WHERE user_id = ?').run(userId);
   await tx.prepare('DELETE FROM checkins WHERE user_id = ?').run(userId);
   await tx.prepare('DELETE FROM task_events WHERE user_id = ?').run(userId);
   await tx.prepare('DELETE FROM task_claims WHERE user_id = ?').run(userId);

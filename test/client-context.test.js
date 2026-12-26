@@ -82,6 +82,7 @@ test('community, cloud, terminal, AI and SQL paths are gated', () => {
     assert.equal(gatedPath(path), true, path);
   }
   assert.ok(GATED_PREFIXES.includes('/api/ai'));
+  assert.ok(GATED_PREFIXES.includes('/api/projects'));
 });
 
 test('account settings, auth, health and admin are not gated', () => {

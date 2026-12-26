@@ -16,6 +16,7 @@ process.env.AZK_OAUTH2_CLIENT_SECRET = 'test-client-secret';
 const db = require('../src/db');
 const deactivate = require('../src/deactivate');
 const { audit } = require('../src/audit');
+const registry = require('../src/project-registry');
 
 const userId = `user_${'a'.repeat(32)}`;
 const otherUserId = `user_${'b'.repeat(32)}`;
@@ -48,6 +49,8 @@ async function seed() {
     .run(`comment_${'2'.repeat(32)}`, postId, userId, '评论');
   await db.prepare('INSERT INTO cloud_projects (id, user_id, name) VALUES (?, ?, ?)')
     .run(`proj_${'3'.repeat(32)}`, userId, 'demo');
+  await registry.save(userId, `aproj_${'4'.repeat(32)}`, { baseVersion: 0, name: 'demo' });
+  await registry.saveDevice(userId, `aproj_${'4'.repeat(32)}`, 'device-one', { name: 'Phone', state: 'complete' });
   return postId;
 }
 
@@ -151,6 +154,9 @@ test('deactivation removes local data, directories and deidentifies audit rows',
   assert.equal(await db.prepare('SELECT 1 FROM comments WHERE user_id = ?').get(userId), undefined);
   assert.equal(await db.prepare('SELECT 1 FROM post_tags WHERE post_id = ?').get(postId), undefined);
   assert.equal(await db.prepare('SELECT 1 FROM cloud_projects WHERE user_id = ?').get(userId), undefined);
+  for (const table of ['account_projects', 'account_project_devices', 'account_project_cursors']) {
+    assert.equal(await db.prepare(`SELECT 1 FROM ${table} WHERE user_id = ?`).get(userId), undefined, table);
+  }
 
   assert.equal(fs.existsSync(path.join(DATA_DIR, 'cloud', `u${userId}`)), false);
   assert.equal(fs.existsSync(terminalDir), false);
