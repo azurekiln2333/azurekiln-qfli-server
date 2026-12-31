@@ -7,6 +7,7 @@ const { migrateSqliteUserIds, migrateMysqlUserIds } = require('./user-id-migrati
 const { migrateSqliteEntityIds, migrateMysqlEntityIds } = require('./entity-id-migration');
 const { migrateModerationSqlite, migrateModerationMysql } = require('./moderation-migration');
 const { migrateRelayGrantsSqlite, migrateRelayGrantsMysql } = require('./relay-grant-migration');
+const { migrateRelayDevicesSqlite, migrateRelayDevicesMysql } = require('./relay-device-migration');
 const { createId } = require('./entity-id');
 
 // 审计留存期：与 src/audit.js 的 RETENTION_DAYS 同源，避免代码与清理口径不一致。
@@ -254,6 +255,7 @@ CREATE TABLE IF NOT EXISTS cloud_projects (
   id TEXT PRIMARY KEY NOT NULL,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE (user_id, name)
 );
@@ -283,6 +285,11 @@ CREATE TABLE IF NOT EXISTS terminal_coord (
   // 必须在用户 ID 迁移之后建：relay_grants 的 user_id/session_id 是 VARCHAR(37)/VARCHAR(64)，
   // 提前建会让旧库的整数 user_id 重建找不到引用列。
   migrateRelayGrantsSqlite(sqlite);
+  migrateRelayDevicesSqlite(sqlite);
+  const cloudColumns = sqlite.prepare('PRAGMA table_info(cloud_projects)').all().map(column => column.name);
+  if (!cloudColumns.includes('revision')) {
+    sqlite.exec('ALTER TABLE cloud_projects ADD COLUMN revision INTEGER NOT NULL DEFAULT 0');
+  }
   sqlite.prepare("INSERT OR IGNORE INTO terminal_coord (key, version, updated_at) VALUES ('pool', 1, 0)").run();
   db.entityIdsMigrated = migrateSqliteEntityIds(sqlite, dataDir);
   const slotColumns = sqlite.prepare('PRAGMA table_info(terminal_slots)').all().map(column => column.name);
@@ -461,6 +468,7 @@ async function initMysql(pool, cfg) {
       id VARCHAR(48) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
       user_id VARCHAR(37) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
       name VARCHAR(64) NOT NULL,
+      revision BIGINT NOT NULL DEFAULT 0,
       created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
       UNIQUE KEY uk_cloud_projects (user_id, name),
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -490,6 +498,11 @@ async function initMysql(pool, cfg) {
   for (const sql of ddl.slice(1)) await pool.query(sql);
   // 建在 users/auth_sessions 定型之后，避免旧库迁移时多出一张不合规的引用表。
   await migrateRelayGrantsMysql(pool);
+  await migrateRelayDevicesMysql(pool);
+  const [cloudColumns] = await pool.query('SHOW COLUMNS FROM cloud_projects');
+  if (!cloudColumns.some(column => column.Field === 'revision')) {
+    await pool.query('ALTER TABLE cloud_projects ADD COLUMN revision BIGINT NOT NULL DEFAULT 0');
+  }
   const [taskColumns] = await pool.query('SHOW COLUMNS FROM task_config');
   if (!taskColumns.some(column => column.Field === 'event_key')) {
     await pool.query("ALTER TABLE task_config ADD COLUMN event_key VARCHAR(32) NOT NULL DEFAULT ''");

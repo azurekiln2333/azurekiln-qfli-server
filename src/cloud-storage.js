@@ -1,6 +1,9 @@
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { ApiError } = require('./gateway');
+
+const SHA256_HEX = /^[0-9a-f]{64}$/i;
 
 const MAX_USER_BYTES = 256 * 1024 * 1024;
 const MAX_FILES = 5000;
@@ -121,4 +124,72 @@ function checkWrites(userRoot, writes) {
   ensureSpace(userRoot, Math.max(0, totals.bytes - originalBytes) + newEntries.size * 4096);
 }
 
-module.exports = { directory, safeNode, safeJoin, usage, decode, checkWrites, ensureSpace, MAX_FILE_BYTES, MAX_FILES, MAX_PROJECTS };
+function sha256Buffer(buffer) {
+  return crypto.createHash('sha256').update(buffer).digest('hex');
+}
+
+function sha256File(fullPath) {
+  return sha256Buffer(fs.readFileSync(fullPath));
+}
+
+function normalizeExpectedSha256(value) {
+  if (value === undefined) return { specified: false, absent: false, sha256: null };
+  if (value === null || value === '') return { specified: true, absent: true, sha256: null };
+  if (typeof value !== 'string' || !SHA256_HEX.test(value.trim())) {
+    throw new ApiError(400, 'expectedSha256 必须为 64 位十六进制 SHA-256 摘要或 null', {
+      errorKey: 'cloud.invalid_precondition',
+    });
+  }
+  return { specified: true, absent: false, sha256: value.trim().toLowerCase() };
+}
+
+function parseIfMatch(header) {
+  if (header === undefined || header === null) return null;
+  if (typeof header !== 'string') {
+    throw new ApiError(400, 'If-Match 请求头无效', { errorKey: 'cloud.invalid_precondition' });
+  }
+  const trimmed = header.trim();
+  if (!trimmed) return null;
+  if (trimmed === '*') return { wildcard: true, sha256List: [], revisionList: [] };
+
+  const sha256List = [];
+  const revisionList = [];
+  const parts = trimmed.split(',').map((part) => part.trim()).filter(Boolean);
+  if (parts.length === 0) return null;
+
+  for (const part of parts) {
+    const unwrapped = part.replace(/^W\//, '').replace(/^"(.*)"$/, '$1').trim();
+    const revMatch = /^rev:(\d+)$/i.exec(unwrapped);
+    if (revMatch) {
+      const rev = Number(revMatch[1]);
+      if (Number.isSafeInteger(rev) && rev >= 0) {
+        revisionList.push(rev);
+        continue;
+      }
+    }
+    if (SHA256_HEX.test(unwrapped)) {
+      sha256List.push(unwrapped.toLowerCase());
+      continue;
+    }
+    // Preserve unrecognized ETags as non-matching tokens so strict If-Match yields 409.
+    sha256List.push(unwrapped);
+  }
+  return { wildcard: false, sha256List, revisionList };
+}
+
+module.exports = {
+  directory,
+  safeNode,
+  safeJoin,
+  usage,
+  decode,
+  checkWrites,
+  ensureSpace,
+  sha256Buffer,
+  sha256File,
+  normalizeExpectedSha256,
+  parseIfMatch,
+  MAX_FILE_BYTES,
+  MAX_FILES,
+  MAX_PROJECTS,
+};
