@@ -1,4 +1,5 @@
 const TOKEN_KEY = 'qfli_dashboard_token';
+const THEME_KEY = 'qfli_dashboard_theme';
 const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_SYNC_BATCH = 64;
 
@@ -16,6 +17,9 @@ const state = {
 
 const els = {
   globalAlert: document.getElementById('global-alert'),
+  themeToggleBtn: document.getElementById('theme-toggle-btn'),
+  themeToggleIcon: document.getElementById('theme-toggle-icon'),
+  themeToggleLabel: document.getElementById('theme-toggle-label'),
   mainNav: document.getElementById('main-nav'),
   adminTabBtn: document.getElementById('admin-tab-btn'),
   sessionControls: document.getElementById('session-controls'),
@@ -1032,7 +1036,51 @@ els.mintRelayGrantBtn.addEventListener('click', async () => {
 
 els.refreshAdminBtn.addEventListener('click', () => loadAdminOverview());
 
+function applyTheme(theme) {
+  const next = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = next;
+  try {
+    localStorage.setItem(THEME_KEY, next);
+  } catch {
+    // Ignore storage failures in restricted browsing modes.
+  }
+  if (els.themeToggleIcon) {
+    els.themeToggleIcon.className = `ak-ico ${next === 'dark' ? 'ak-ico-sun' : 'ak-ico-moon'} is-sm`;
+  }
+  if (els.themeToggleLabel) {
+    els.themeToggleLabel.textContent = next === 'dark' ? 'Light' : 'Dark';
+  }
+  if (els.themeToggleBtn) {
+    els.themeToggleBtn.setAttribute(
+      'aria-label',
+      next === 'dark' ? 'Switch to light theme' : 'Switch to dark theme',
+    );
+  }
+}
+
+function initTheme() {
+  let saved = '';
+  try {
+    saved = localStorage.getItem(THEME_KEY) || '';
+  } catch {
+    saved = '';
+  }
+  if (saved === 'dark' || saved === 'light') {
+    applyTheme(saved);
+  } else {
+    applyTheme(document.documentElement.dataset.theme || 'light');
+  }
+}
+
+if (els.themeToggleBtn) {
+  els.themeToggleBtn.addEventListener('click', () => {
+    const current = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+    applyTheme(current === 'dark' ? 'light' : 'dark');
+  });
+}
+
 // Boot
+initTheme();
 if (state.token) {
   hydrateAuthenticatedSession();
 } else {

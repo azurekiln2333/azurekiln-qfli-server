@@ -97,7 +97,7 @@ app.use((err, req, res, _next) => {
   res.status(500).json({ error: '服务器内部错误', requestId: req.requestId });
 });
 
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = Number(process.env.PORT) || 12519;
 // 等数据库初始化（建表/迁移/种子）完成后再对外监听；失败则拒绝启动。
 db.ready
   .then(() => {

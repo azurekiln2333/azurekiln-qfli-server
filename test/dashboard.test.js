@@ -165,24 +165,50 @@ test.after(async () => {
   fs.rmSync(DATA_DIR, { recursive: true, force: true });
 });
 
-test('GET /dashboard and SPA sub-routes serve the static web console HTML', async () => {
+test('GET /dashboard and SPA sub-routes serve the static web console HTML and vendored @azurekiln/webui assets', async () => {
   const rootRes = await request('GET', '/dashboard/');
   assert.equal(rootRes.status, 200);
   assert.match(rootRes.headers['content-type'] || '', /text\/html/i);
   assert.match(rootRes.text, /Sync Dashboard/i);
+  assert.match(rootRes.text, /data-theme="light"/);
+  assert.match(rootRes.text, /\/dashboard\/vendor\/azurekiln-webui\.layered\.css/);
+  assert.match(rootRes.text, /\/dashboard\/vendor\/azurekiln-webui-console\.layered\.css/);
+  assert.match(rootRes.text, /\/dashboard\/vendor\/azurekiln-webui-icons\.layered\.css/);
   assert.match(rootRes.text, /\/dashboard\/app\.js/);
+  assert.doesNotMatch(rootRes.text, /https?:\/\//i, 'dashboard HTML must have zero external CDN dependencies');
 
   const subRes = await request('GET', '/dashboard/projects/demo');
   assert.equal(subRes.status, 200);
   assert.match(subRes.headers['content-type'] || '', /text\/html/i);
 
-  const cssRes = await request('GET', '/dashboard/styles.css');
-  assert.equal(cssRes.status, 200);
-  assert.match(cssRes.headers['content-type'] || '', /text\/css/i);
+  for (const asset of [
+    '/dashboard/vendor/azurekiln-webui.layered.css',
+    '/dashboard/vendor/azurekiln-webui-console.layered.css',
+    '/dashboard/vendor/azurekiln-webui-icons.layered.css',
+    '/dashboard/styles.css',
+  ]) {
+    const cssRes = await request('GET', asset);
+    assert.equal(cssRes.status, 200, `${asset} must return 200`);
+    assert.match(cssRes.headers['content-type'] || '', /text\/css/i);
+  }
 
   const jsRes = await request('GET', '/dashboard/app.js');
   assert.equal(jsRes.status, 200);
   assert.match(jsRes.headers['content-type'] || '', /javascript/i);
+});
+
+test('server and container configs default to listening port 12519', () => {
+  const rootDir = path.join(__dirname, '..');
+  const serverSource = fs.readFileSync(path.join(rootDir, 'src', 'server.js'), 'utf8');
+  const dockerfile = fs.readFileSync(path.join(rootDir, 'Dockerfile'), 'utf8');
+  const compose = fs.readFileSync(path.join(rootDir, 'docker-compose.yaml'), 'utf8');
+
+  assert.match(serverSource, /Number\(process\.env\.PORT\)\s*\|\|\s*12519/);
+  assert.match(dockerfile, /PORT=12519/);
+  assert.match(dockerfile, /EXPOSE 12519/);
+  assert.match(dockerfile, /process\.env\.PORT\|\|12519/);
+  assert.match(compose, /PORT:\s*"\$\{PORT:-12519\}"/);
+  assert.match(compose, /process\.env\.PORT\|\|12519/);
 });
 
 test('dashboard API endpoints require authentication (401 when unauthenticated)', async () => {

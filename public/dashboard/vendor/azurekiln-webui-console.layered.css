@@ -1,0 +1,906 @@
+/*! @azurekiln/webui v0.2.0 | MIT License | https://github.com/azurekiln2333/azurekiln-webui#readme */
+
+@layer azurekiln.console {
+  /*
+   * @azurekiln/webui — Console Primitives Module (Optional Add-on)
+   *
+   * Specialized back-office primitives for infrastructure & ops consoles:
+   *   1. Embedded table/card progress bars, metric meters (.ak-meter), tags & info cards
+   *   2. Thin-ring SVG Donut & Line charts consuming --ak-chart-* semantic tokens
+   *   3. Log viewer, Monaco editor frame, Terminal frame, Omni spotlight search,
+   *      sticky config save bar, key-value config items, and reveal-once secret box
+   *
+   * Strictly flat 1px borders, MD3 corner scale (4/6/8/12/16px), zero surface gradients.
+   */
+
+  /* ======================================================================
+   * 1. Embedded Progress Bars, Metric Meters, Tags & Info Cards
+   * ====================================================================== */
+
+  .ak-progress.is-sm { height: 4px; }
+  .ak-progress.is-md { height: 6px; }
+  .ak-progress.is-lg { height: 8px; }
+
+  .ak-inline-progress {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 96px;
+    max-width: 100%;
+  }
+
+  .ak-inline-progress > .ak-progress {
+    flex: 1 1 64px;
+    min-width: 48px;
+  }
+
+  .ak-inline-progress-val {
+    flex: none;
+    color: var(--ak-ink-2);
+    font-family: var(--ak-font-mono);
+    font-size: var(--ak-fs-xs);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Metric meter: label + value + embedded progress + optional sub-line */
+  .ak-meter {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .ak-meter-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .ak-meter-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: var(--ak-muted);
+    font-size: var(--ak-fs-xs);
+    font-weight: 550;
+  }
+
+  .ak-meter-value {
+    flex: none;
+    color: var(--ak-ink);
+    font-family: var(--ak-font-mono);
+    font-size: 13px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ak-meter-sub {
+    color: var(--ak-muted);
+    font-size: 11.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Compact secondary info card */
+  .ak-info-card {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--ak-border);
+    border-radius: var(--ak-radius-md);
+    background: var(--ak-surface-2);
+  }
+
+  .ak-info-card-label {
+    color: var(--ak-muted);
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+
+  .ak-info-card-value {
+    color: var(--ak-ink);
+    font-size: 15px;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+  }
+
+  .ak-info-card-sub {
+    color: var(--ak-muted);
+    font-size: var(--ak-fs-xs);
+    overflow-wrap: anywhere;
+  }
+
+  /* Color-tinted resource tag (override --ak-tag-color per tag) */
+  .ak-tag {
+    --ak-tag-color: var(--ak-muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 22px;
+    max-width: 100%;
+    padding: 0 8px;
+    border: 1px solid color-mix(in srgb, var(--ak-tag-color) 28%, transparent);
+    border-radius: var(--ak-radius-badge);
+    background: color-mix(in srgb, var(--ak-tag-color) 14%, transparent);
+    color: color-mix(in srgb, var(--ak-tag-color) 78%, var(--ak-ink));
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  button.ak-tag {
+    cursor: pointer;
+    transition: filter var(--ak-motion-fast) ease;
+  }
+
+  button.ak-tag:hover {
+    filter: brightness(0.94);
+  }
+
+  .ak-tag-dot {
+    width: 6px;
+    height: 6px;
+    flex: none;
+    border-radius: var(--ak-radius-full);
+    background: var(--ak-tag-color);
+  }
+
+  /* ======================================================================
+   * 2. Thin-ring Donut & Line Charts
+   * ====================================================================== */
+
+  .ak-chart-card {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid var(--ak-border);
+    border-radius: var(--ak-radius-md);
+    background: var(--ak-surface);
+  }
+
+  .ak-chart-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .ak-chart-title {
+    min-width: 0;
+    color: var(--ak-ink);
+    font-size: 14px;
+    font-weight: 650;
+  }
+
+  .ak-chart-unit {
+    color: var(--ak-muted);
+    font-size: var(--ak-fs-xs);
+  }
+
+  .ak-chart-actions {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .ak-chart-empty {
+    display: grid;
+    place-items: center;
+    min-height: 140px;
+    color: var(--ak-muted);
+    font-size: var(--ak-fs-small);
+  }
+
+  .ak-swatch {
+    --ak-seg-color: var(--ak-chart-primary);
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    background: var(--ak-seg-color);
+  }
+
+  /* Thin-ring Donut */
+  .ak-donut {
+    display: grid;
+    grid-template-columns: minmax(120px, 160px) minmax(0, 1fr);
+    align-items: center;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  .ak-donut-svg-wrap {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    aspect-ratio: 1;
+  }
+
+  .ak-donut svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  .ak-donut-track {
+    fill: none;
+    stroke: var(--ak-chart-track);
+    stroke-width: 10;
+  }
+
+  .ak-donut-seg {
+    fill: none;
+    stroke-width: 10;
+    cursor: pointer;
+    transition: stroke-width var(--ak-motion-fast) ease, opacity var(--ak-motion-fast) ease;
+  }
+
+  .ak-donut-seg:hover,
+  .ak-donut-seg.is-active {
+    stroke-width: 12;
+  }
+
+  .ak-donut-seg.is-dimmed {
+    opacity: 0.35;
+  }
+
+  .ak-donut-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    pointer-events: none;
+  }
+
+  .ak-donut-total {
+    color: var(--ak-ink);
+    font-family: var(--ak-font-mono);
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ak-donut-label {
+    margin-top: 2px;
+    color: var(--ak-muted);
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+
+  .ak-donut-legend {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ak-donut-legend button,
+  .ak-donut-legend-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    padding: 5px 7px;
+    border: 0;
+    border-radius: var(--ak-radius-sm);
+    background: transparent;
+    color: var(--ak-ink-2);
+    font-size: var(--ak-fs-small);
+    text-align: left;
+    transition: background-color var(--ak-motion-fast) ease;
+  }
+
+  .ak-donut-legend button {
+    cursor: pointer;
+  }
+
+  .ak-donut-legend button:hover {
+    background: var(--ak-hover);
+  }
+
+  .ak-donut-legend-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ak-donut-legend-val {
+    flex: none;
+    color: var(--ak-ink);
+    font-family: var(--ak-font-mono);
+    font-size: var(--ak-fs-small);
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ak-donut-legend-pct {
+    flex: none;
+    color: var(--ak-muted);
+    font-family: var(--ak-font-mono);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Line chart */
+  .ak-line-chart {
+    position: relative;
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .ak-line-svg-wrap {
+    position: relative;
+    min-width: 0;
+  }
+
+  .ak-line-chart svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  .ak-line-grid {
+    stroke: var(--ak-chart-grid);
+    stroke-width: 1;
+    stroke-dasharray: 3 3;
+  }
+
+  .ak-line-axis-label {
+    fill: var(--ak-muted);
+    font-family: var(--ak-font-sans);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ak-line-path {
+    fill: none;
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    transition: opacity var(--ak-motion-fast) ease;
+  }
+
+  .ak-line-path.is-dimmed {
+    opacity: 0.25;
+  }
+
+  .ak-line-crosshair {
+    stroke: var(--ak-border-strong);
+    stroke-width: 1;
+    pointer-events: none;
+  }
+
+  .ak-line-dot {
+    stroke: var(--ak-surface);
+    stroke-width: 2;
+    pointer-events: none;
+  }
+
+  .ak-line-tooltip {
+    position: absolute;
+    z-index: var(--ak-z-tooltip);
+    min-width: 120px;
+    max-width: 260px;
+    padding: 8px 10px;
+    border: 1px solid var(--ak-border-strong);
+    border-radius: var(--ak-radius-sm);
+    background: var(--ak-surface);
+    box-shadow: var(--ak-shadow-pop);
+    color: var(--ak-ink);
+    font-size: var(--ak-fs-xs);
+    pointer-events: none;
+  }
+
+  .ak-line-tooltip-time {
+    margin-bottom: 4px;
+    color: var(--ak-muted);
+    font-family: var(--ak-font-mono);
+    font-size: 11px;
+  }
+
+  .ak-line-tooltip-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    line-height: 1.6;
+  }
+
+  .ak-line-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ak-line-legend button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: var(--ak-radius-xs);
+    background: transparent;
+    color: var(--ak-ink-2);
+    font-size: var(--ak-fs-xs);
+    cursor: pointer;
+    transition: opacity var(--ak-motion-fast) ease;
+  }
+
+  .ak-line-legend button.is-dimmed {
+    opacity: 0.45;
+  }
+
+  /* ======================================================================
+   * 3. Log Viewer, Editor Frame & Terminal Frame
+   * ====================================================================== */
+
+  .ak-log-viewer {
+    --ak-log-max-h: 420px;
+    position: relative;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--ak-border);
+    border-radius: var(--ak-radius-md);
+    background: var(--ak-surface-2);
+  }
+
+  .ak-log-scroll {
+    min-width: 0;
+    max-height: var(--ak-log-max-h);
+    overflow: auto;
+    padding: 12px 14px;
+    color: var(--ak-ink);
+    font-family: var(--ak-font-mono);
+    font-size: var(--ak-fs-small);
+    line-height: 1.55;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ak-scrollbar) transparent;
+  }
+
+  .ak-log-viewer pre {
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  .ak-log-line {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 1.55em;
+  }
+
+  .ak-log-actions {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 2;
+    display: inline-flex;
+    gap: 6px;
+  }
+
+  .ak-log-empty {
+    padding: 16px;
+    color: var(--ak-muted);
+    font-size: var(--ak-fs-small);
+  }
+
+  /* Monaco / Code Editor container frame */
+  .ak-editor-frame {
+    --ak-editor-h: 360px;
+    position: relative;
+    min-width: 0;
+    height: var(--ak-editor-h);
+    overflow: hidden;
+    border: 1px solid var(--ak-border);
+    border-radius: var(--ak-radius-md);
+    background: var(--ak-surface-2);
+  }
+
+  .ak-editor-host {
+    width: 100%;
+    height: 100%;
+  }
+
+  .ak-editor-loading {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    gap: 8px;
+    color: var(--ak-muted);
+    font-size: var(--ak-fs-small);
+  }
+
+  .ak-editor-copy {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: var(--ak-z-sticky);
+  }
+
+  /* Terminal container frame (xterm.js / web console) */
+  .ak-terminal-frame {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--ak-border-strong);
+    border-radius: var(--ak-radius-md);
+    background: var(--ak-surface-2);
+  }
+
+  .ak-terminal-host {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 220px;
+    padding: 8px;
+  }
+
+  .ak-terminal-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-top: 1px solid var(--ak-border);
+    background: var(--ak-surface);
+    color: var(--ak-muted);
+    font-size: var(--ak-fs-xs);
+  }
+
+  /* ======================================================================
+   * 4. Omni Search Spotlight (Command Palette)
+   * ====================================================================== */
+
+  .ak-omni-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: var(--ak-control-h-btn);
+    width: min(340px, 100%);
+    padding: 0 10px;
+    border: 1px solid var(--ak-border);
+    border-radius: var(--ak-radius-sm);
+    background: var(--ak-surface);
+    color: var(--ak-muted);
+    font-size: 13px;
+    cursor: pointer;
+    transition:
+      border-color var(--ak-motion-fast) ease,
+      color var(--ak-motion-fast) ease,
+      background-color var(--ak-motion-fast) ease;
+  }
+
+  .ak-omni-trigger:hover {
+    border-color: var(--ak-border-strong);
+    background: var(--ak-surface-2);
+    color: var(--ak-ink);
+  }
+
+  .ak-omni-trigger > .ak-kbd {
+    margin-left: auto;
+  }
+
+  .ak-omni-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--ak-z-modal);
+    display: grid;
+    place-items: start center;
+    padding: 12vh 16px 24px;
+    background: var(--ak-scrim);
+    -webkit-backdrop-filter: blur(var(--ak-backdrop-blur));
+    backdrop-filter: blur(var(--ak-backdrop-blur));
+  }
+
+  .ak-omni-panel {
+    display: flex;
+    flex-direction: column;
+    width: min(640px, 100%);
+    max-height: min(560px, calc(100dvh - 160px));
+    overflow: hidden;
+    border: 1px solid var(--ak-border-strong);
+    border-radius: var(--ak-radius-lg);
+    background: var(--ak-surface);
+    color: var(--ak-ink);
+    box-shadow: var(--ak-shadow-modal);
+  }
+
+  .ak-omni-input-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--ak-border);
+    color: var(--ak-muted);
+  }
+
+  .ak-omni-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 32px;
+    border: 0;
+    background: transparent;
+    color: var(--ak-ink);
+    font-size: 14.5px;
+    outline: none;
+  }
+
+  .ak-omni-input::placeholder {
+    color: var(--ak-faint);
+  }
+
+  .ak-omni-options {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--ak-border);
+    background: var(--ak-surface-2);
+  }
+
+  .ak-omni-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ak-scrollbar) transparent;
+  }
+
+  .ak-omni-group {
+    padding: 6px 10px 4px;
+    color: var(--ak-muted);
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: 0.03em;
+  }
+
+  .ak-omni-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: var(--ak-radius-sm);
+    background: transparent;
+    color: var(--ak-ink);
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color var(--ak-motion-fast) ease;
+  }
+
+  .ak-omni-item:hover,
+  .ak-omni-item.is-active {
+    background: var(--ak-primary-soft);
+    color: var(--ak-primary-text);
+  }
+
+  .ak-omni-item-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ak-omni-item-kind {
+    flex: none;
+    color: var(--ak-muted);
+    font-size: 11.5px;
+  }
+
+  .ak-omni-empty {
+    padding: 28px 16px;
+    color: var(--ak-muted);
+    font-size: 13px;
+    text-align: center;
+  }
+
+  /* ======================================================================
+   * 5. Sticky Save Bar, Config Sections & Secret Reveal
+   * ====================================================================== */
+
+  .ak-config-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .ak-save-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: var(--ak-z-sticky);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 10px 18px;
+    border: 1px solid var(--ak-border-strong);
+    border-radius: var(--ak-radius-md);
+    background: var(--ak-surface);
+    box-shadow: var(--ak-shadow-pop);
+  }
+
+  /* Full-bleed variant pinned to the bottom edge of `.ak-page` */
+  .ak-save-bar.is-bleed {
+    bottom: -28px;
+    margin: 0 -22px -28px;
+    padding: 10px 22px;
+    border: 0;
+    border-top: 1px solid var(--ak-border-strong);
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .ak-dirty-note {
+    color: var(--ak-warning);
+    font-size: var(--ak-fs-small);
+    font-weight: 600;
+  }
+
+  .ak-config-section {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+    padding: 14px 16px;
+    border: 1px solid var(--ak-border);
+    border-radius: var(--ak-radius-md);
+    background: var(--ak-surface-2);
+  }
+
+  .ak-config-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .ak-config-section-title {
+    color: var(--ak-ink);
+    font-size: 13px;
+    font-weight: 650;
+  }
+
+  .ak-config-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .ak-config-item-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ak-ink-2);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .ak-config-item-desc {
+    color: var(--ak-muted);
+    font-size: var(--ak-fs-xs);
+    line-height: 1.55;
+  }
+
+  .ak-config-item-control {
+    min-width: 0;
+  }
+
+  .ak-reveal-once {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .ak-reveal-secret {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 6px 10px;
+    border: 1px solid var(--ak-border);
+    border-radius: var(--ak-radius-sm);
+    background: var(--ak-surface-2);
+    color: var(--ak-ink);
+    font-family: var(--ak-font-mono);
+    font-size: var(--ak-fs-small);
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+
+  .ak-copy-text {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-family: var(--ak-font-mono);
+    font-size: var(--ak-fs-small);
+  }
+
+  /* ======================================================================
+   * 6. Responsive & Reduced Motion
+   * ====================================================================== */
+
+  @media (min-width: 900px) {
+    .ak-config-item {
+      grid-template-columns: minmax(180px, 280px) minmax(0, 1fr);
+      align-items: start;
+      gap: 16px;
+    }
+  }
+
+  @media (max-width: 767.98px) {
+    .ak-save-bar.is-bleed {
+      bottom: -24px;
+      margin: 0 -12px -24px;
+      padding: 10px 12px;
+    }
+
+    .ak-omni-backdrop {
+      padding-top: 6vh;
+    }
+  }
+
+  @media (max-width: 639.98px) {
+    .ak-donut {
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: center;
+    }
+
+    .ak-donut-svg-wrap {
+      max-width: 168px;
+    }
+
+    .ak-donut-legend {
+      width: 100%;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ak-tag,
+    .ak-donut-seg,
+    .ak-donut-legend button,
+    .ak-line-path,
+    .ak-line-legend button,
+    .ak-omni-trigger,
+    .ak-omni-item {
+      transition: none;
+    }
+  }
+}

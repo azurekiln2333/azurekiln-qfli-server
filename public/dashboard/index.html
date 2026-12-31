@@ -1,9 +1,12 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>QFLI Sync Dashboard &amp; Admin Console</title>
+  <link rel="stylesheet" href="/dashboard/vendor/azurekiln-webui.layered.css">
+  <link rel="stylesheet" href="/dashboard/vendor/azurekiln-webui-console.layered.css">
+  <link rel="stylesheet" href="/dashboard/vendor/azurekiln-webui-icons.layered.css">
   <link rel="stylesheet" href="/dashboard/styles.css">
 </head>
 <body>
@@ -18,17 +21,43 @@
       </div>
 
       <nav id="main-nav" class="nav-tabs" hidden aria-label="Console Sections">
-        <button type="button" class="nav-tab is-active" data-tab="workbench">Sync Workbench</button>
-        <button type="button" id="admin-tab-btn" class="nav-tab" data-tab="admin" hidden>Admin Console</button>
+        <button type="button" class="nav-tab is-active" data-tab="workbench">
+          <i class="ak-ico ak-ico-folder is-sm" aria-hidden="true"></i>
+          <span>Sync Workbench</span>
+        </button>
+        <button type="button" id="admin-tab-btn" class="nav-tab" data-tab="admin" hidden>
+          <i class="ak-ico ak-ico-shield is-sm" aria-hidden="true"></i>
+          <span>Admin Console</span>
+        </button>
       </nav>
 
-      <div id="session-controls" class="session-controls" hidden>
-        <div class="user-pill">
-          <span id="user-display-name" class="user-name"></span>
-          <span id="user-role-badge" class="badge badge-neutral">User</span>
+      <div class="topbar-actions">
+        <button
+          type="button"
+          id="theme-toggle-btn"
+          class="btn btn-ghost btn-sm"
+          aria-label="Switch color theme"
+          title="Switch light/dark theme"
+        >
+          <i id="theme-toggle-icon" class="ak-ico ak-ico-moon is-sm" aria-hidden="true"></i>
+          <span id="theme-toggle-label">Dark</span>
+        </button>
+
+        <div id="session-controls" class="session-controls" hidden>
+          <div class="user-pill">
+            <i class="ak-ico ak-ico-user is-sm" aria-hidden="true"></i>
+            <span id="user-display-name" class="user-name"></span>
+            <span id="user-role-badge" class="badge badge-neutral">User</span>
+          </div>
+          <button type="button" id="refresh-all-btn" class="btn btn-secondary btn-sm">
+            <i class="ak-ico ak-ico-refresh is-sm" aria-hidden="true"></i>
+            <span>Refresh</span>
+          </button>
+          <button type="button" id="logout-btn" class="btn btn-ghost btn-sm">
+            <i class="ak-ico ak-ico-logout is-sm" aria-hidden="true"></i>
+            <span>Sign Out</span>
+          </button>
         </div>
-        <button type="button" id="refresh-all-btn" class="btn btn-secondary btn-sm">Refresh</button>
-        <button type="button" id="logout-btn" class="btn btn-ghost btn-sm">Sign Out</button>
       </div>
     </header>
 
@@ -75,7 +104,10 @@
               </div>
             </details>
 
-            <button type="submit" id="login-submit-btn" class="btn btn-primary">Sign In</button>
+            <button type="submit" id="login-submit-btn" class="btn btn-primary">
+              <i class="ak-ico ak-ico-login is-sm" aria-hidden="true"></i>
+              <span>Sign In</span>
+            </button>
           </form>
 
           <div class="divider"><span>or sign in with gateway code</span></div>
@@ -123,12 +155,18 @@
                 <h2>Synced Cloud Projects</h2>
                 <p class="muted">Select a project to inspect manifests and sync files</p>
               </div>
-              <button type="button" id="refresh-projects-btn" class="btn btn-secondary btn-sm">Reload</button>
+              <button type="button" id="refresh-projects-btn" class="btn btn-secondary btn-sm">
+                <i class="ak-ico ak-ico-refresh is-sm" aria-hidden="true"></i>
+                <span>Reload</span>
+              </button>
             </div>
 
             <form id="create-project-form" class="inline-form">
               <input id="new-project-name" type="text" maxlength="40" required placeholder="New project name (1-40 chars)">
-              <button type="submit" class="btn btn-primary btn-sm">Create</button>
+              <button type="submit" class="btn btn-primary btn-sm">
+                <i class="ak-ico ak-ico-plus is-sm" aria-hidden="true"></i>
+                <span>Create</span>
+              </button>
             </form>
 
             <div id="projects-list" class="project-list" aria-live="polite"></div>
@@ -142,7 +180,10 @@
               </div>
               <div class="action-group">
                 <button type="button" id="refresh-files-btn" class="btn btn-secondary btn-sm" hidden>Reload Files</button>
-                <button type="button" id="delete-project-btn" class="btn btn-danger btn-sm" hidden>Delete Project</button>
+                <button type="button" id="delete-project-btn" class="btn btn-danger btn-sm" hidden>
+                  <i class="ak-ico ak-ico-trash is-sm" aria-hidden="true"></i>
+                  <span>Delete Project</span>
+                </button>
               </div>
             </div>
 
@@ -153,14 +194,19 @@
                   <input id="upload-prefix" type="text" maxlength="256" placeholder="e.g. src/ or leave blank for root">
                 </label>
                 <label class="file-picker-btn btn btn-secondary btn-sm">
+                  <i class="ak-ico ak-ico-file-text is-sm" aria-hidden="true"></i>
                   <span>Select Files</span>
                   <input id="upload-files-input" type="file" multiple hidden>
                 </label>
                 <label class="file-picker-btn btn btn-secondary btn-sm">
+                  <i class="ak-ico ak-ico-folder is-sm" aria-hidden="true"></i>
                   <span>Select Folder</span>
                   <input id="upload-folder-input" type="file" webkitdirectory multiple hidden>
                 </label>
-                <button type="button" id="upload-sync-btn" class="btn btn-primary btn-sm" disabled>Sync Selected</button>
+                <button type="button" id="upload-sync-btn" class="btn btn-primary btn-sm" disabled>
+                  <i class="ak-ico ak-ico-upload is-sm" aria-hidden="true"></i>
+                  <span>Sync Selected</span>
+                </button>
               </div>
               <div id="upload-queue" class="upload-queue" hidden></div>
               <div id="upload-progress-wrap" class="progress-wrap" hidden>
@@ -176,7 +222,10 @@
               <div class="row-between">
                 <strong id="preview-file-path"></strong>
                 <div class="action-group">
-                  <button type="button" id="download-preview-btn" class="btn btn-secondary btn-sm">Download</button>
+                  <button type="button" id="download-preview-btn" class="btn btn-secondary btn-sm">
+                    <i class="ak-ico ak-ico-download is-sm" aria-hidden="true"></i>
+                    <span>Download</span>
+                  </button>
                   <button type="button" id="close-preview-btn" class="btn btn-ghost btn-sm">Close</button>
                 </div>
               </div>
@@ -192,7 +241,10 @@
               <p class="muted">Active device links and recent relay authorization grants</p>
             </div>
             <div class="action-group">
-              <button type="button" id="mint-relay-grant-btn" class="btn btn-secondary btn-sm">Request Relay Grant</button>
+              <button type="button" id="mint-relay-grant-btn" class="btn btn-secondary btn-sm">
+                <i class="ak-ico ak-ico-key is-sm" aria-hidden="true"></i>
+                <span>Request Relay Grant</span>
+              </button>
               <button type="button" id="refresh-relay-btn" class="btn btn-ghost btn-sm">Refresh</button>
             </div>
           </div>
@@ -208,7 +260,10 @@
             <h2>Admin Site Operations Console</h2>
             <p class="muted">Runtime health, aggregate usage, relay status, moderation/audit overview, and optional quota service site summary</p>
           </div>
-          <button type="button" id="refresh-admin-btn" class="btn btn-primary btn-sm">Refresh Overview</button>
+          <button type="button" id="refresh-admin-btn" class="btn btn-primary btn-sm">
+            <i class="ak-ico ak-ico-refresh is-sm" aria-hidden="true"></i>
+            <span>Refresh Overview</span>
+          </button>
         </div>
 
         <div class="grid-two">
