@@ -257,6 +257,40 @@ async function introspectGrant(grant) {
   });
 }
 
+// 非破坏性配置探测：返回是否就绪及 issuer，不抛 503，不暴露密钥。
+function safeConfiguration() {
+  const clientId = cleanEnv('QFLI_RELAY_CLIENT_ID');
+  const clientSecret = cleanEnv('QFLI_RELAY_CLIENT_SECRET');
+  const configuredIssuer = cleanEnv('QFLI_RELAY_ISSUER') || cleanEnv('PUBLIC_BASE_URL');
+  if (!clientId || !clientSecret || !configuredIssuer) {
+    return { configured: false, issuer: null };
+  }
+  try {
+    return { configured: true, issuer: new URL(configuredIssuer).origin };
+  } catch {
+    return { configured: false, issuer: null };
+  }
+}
+
+// 非破坏性活跃票据查询：只统计当前用户与会话下尚未过期、尚未消费的票据，绝不更新 used_at。
+async function getActiveGrantStatus(userId, sessionId) {
+  const now = Date.now();
+  const row = await db.prepare(
+    `SELECT COUNT(*) AS active_count, MAX(expires_at) AS latest_expires_at
+     FROM relay_grants
+     WHERE user_id = ? AND session_id = ? AND used_at IS NULL AND expires_at > ?`,
+  ).get(userId, sessionId, now);
+  const activeCount = Number(row?.active_count || 0);
+  const latestMs = row?.latest_expires_at !== null && row?.latest_expires_at !== undefined
+    ? Number(row.latest_expires_at)
+    : null;
+  return {
+    activeCount,
+    hasActiveGrant: activeCount > 0,
+    latestExpiresAt: latestMs && Number.isFinite(latestMs) ? new Date(latestMs).toISOString() : null,
+  };
+}
+
 function logMint(result) {
   log('relay.grant_minted', { audience: result.audience, expiresAt: result.expires_at });
 }
@@ -269,6 +303,8 @@ module.exports = {
   AUDIENCE,
   SCOPE,
   configuration,
+  safeConfiguration,
+  getActiveGrantStatus,
   authorizeClient,
   audienceAndScope,
   allowMint,
