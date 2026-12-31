@@ -1,10 +1,14 @@
 // AI 转接：服务端配置上游地址和密钥。
 // 模型来自上游标准列表，客户端可从列表中选择。
+const crypto = require('node:crypto');
 const { ApiError } = require('./gateway');
 const { log, stage } = require('./logging');
 const { StringDecoder } = require('node:string_decoder');
+const quotaService = require('./quota-service');
+const quotaOutbox = require('./quota-outbox');
 
 const MODELS_CACHE_MS = 60 * 1000;
+const DEFAULT_MAX_OUTPUT_TOKENS = 8192;
 const MAX_MODELS = 4096;
 const MAX_REQUEST_BYTES = 512 * 1024;
 const MAX_MESSAGE_BYTES = 256 * 1024;
@@ -47,6 +51,7 @@ function limits() {
     rate: boundedInt(process.env.QFLI_AI_RATE_LIMIT, 20, 1, 600),
     concurrency: boundedInt(process.env.QFLI_AI_CONCURRENCY, 2, 1, 8),
     maxInflight: boundedInt(process.env.QFLI_AI_MAX_INFLIGHT, 16, 1, 64),
+    maxOutputTokens: boundedInt(process.env.QFLI_AI_MAX_OUTPUT_TOKENS, DEFAULT_MAX_OUTPUT_TOKENS, 1, 131072),
   };
 }
 
@@ -359,6 +364,137 @@ function usageData(value) {
   return Object.keys(usage).length ? usage : undefined;
 }
 
+function nonNegativeInt(value) {
+  return Number.isInteger(value) && value >= 0 ? value : undefined;
+}
+
+// Captures internal usage details (including cached input tokens) without altering client-facing usageData().
+function internalUsageData(value) {
+  if (!isPlainObject(value)) return undefined;
+  const inputTokens = nonNegativeInt(value.prompt_tokens);
+  const outputTokens = nonNegativeInt(value.completion_tokens);
+  if (inputTokens === undefined && outputTokens === undefined) return undefined;
+  const rawCached =
+    nonNegativeInt(value.prompt_tokens_details?.cached_tokens) ??
+    nonNegativeInt(value.prompt_cache_hit_tokens) ??
+    nonNegativeInt(value.cache_read_input_tokens) ??
+    0;
+  const safeInput = inputTokens ?? 0;
+  return {
+    inputTokens: safeInput,
+    cachedInputTokens: Math.min(rawCached, safeInput),
+    outputTokens: outputTokens ?? 0,
+  };
+}
+
+function estimateTokensFromBytes(bytes) {
+  return bytes > 0 ? Math.ceil(bytes / 3) : 0;
+}
+
+function estimateResultOutputBytes(result) {
+  let bytes = 0;
+  if (typeof result?.message?.content === 'string') {
+    bytes += Buffer.byteLength(result.message.content);
+  }
+  if (typeof result?.message?.reasoning_content === 'string') {
+    bytes += Buffer.byteLength(result.message.reasoning_content);
+  }
+  if (Array.isArray(result?.message?.tool_calls)) {
+    bytes += Buffer.byteLength(JSON.stringify(result.message.tool_calls));
+  }
+  return bytes;
+}
+
+async function beginQuotaHold({ config, context, model, requestPayload }) {
+  const requestJsonBytes = Buffer.byteLength(JSON.stringify(requestPayload));
+  const estimatedInputTokens = Math.ceil(requestJsonBytes / 3);
+  if (!quotaService.isEnabled()) {
+    return {
+      enabled: false,
+      maxTokens: config.maxOutputTokens,
+      estimatedInputTokens,
+    };
+  }
+  const requestKey = context.req?.requestId || crypto.randomUUID();
+  const userId = context.req.userId;
+  await quotaOutbox.recordStarted({
+    requestKey,
+    userId,
+    operation: 'ai.chat',
+    model,
+    inputTokens: estimatedInputTokens,
+  });
+
+  let holdResult;
+  try {
+    holdResult = await quotaService.hold({
+      requestKey,
+      userId,
+      operation: 'ai.chat',
+      model,
+      estimate: { inputTokens: estimatedInputTokens, maxOutputTokens: config.maxOutputTokens },
+      requestId: context.req?.requestId || requestKey,
+    });
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 402 || err.status === 403)) {
+      await quotaOutbox.markCancelled(requestKey);
+      throw err;
+    }
+    if (err instanceof ApiError && err.quotaTimedOut) {
+      await quotaOutbox.enqueueSettlement({
+        requestKey,
+        userId,
+        holdId: null,
+        kind: 'ai.release_by_request',
+        payload: { model, reason: 'hold_timeout', outcome: 'our_failure' },
+      });
+      await quotaOutbox.deliverByRequestKey(requestKey);
+      throw err;
+    }
+    if (err instanceof ApiError && err.quotaConnectionError) {
+      await quotaOutbox.markCancelled(requestKey);
+      throw err;
+    }
+    await quotaOutbox.enqueueSettlement({
+      requestKey,
+      userId,
+      holdId: null,
+      kind: 'ai.release_by_request',
+      payload: { model, reason: 'hold_unavailable', outcome: 'our_failure' },
+    });
+    await quotaOutbox.deliverByRequestKey(requestKey);
+    throw err;
+  }
+
+  if (holdResult.holdId) {
+    await quotaOutbox.attachHold(requestKey, holdResult.holdId);
+  }
+  const maxTokens = holdResult.maxOutputTokens
+    ? Math.min(config.maxOutputTokens, holdResult.maxOutputTokens)
+    : config.maxOutputTokens;
+  return {
+    enabled: true,
+    requestKey,
+    userId,
+    model,
+    holdId: holdResult.holdId,
+    maxTokens,
+    estimatedInputTokens,
+  };
+}
+
+async function finishQuotaHold(quota, { kind, payload }) {
+  if (!quota || !quota.enabled) return;
+  await quotaOutbox.enqueueSettlement({
+    requestKey: quota.requestKey,
+    userId: quota.userId,
+    holdId: quota.holdId,
+    kind,
+    payload: { model: quota.model, ...payload },
+  });
+  await quotaOutbox.deliverByRequestKey(quota.requestKey);
+}
+
 function resultData(data, model) {
   if (!isPlainObject(data) || !Array.isArray(data.choices) ||
       data.choices.length < 1 || data.choices.length > 8) {
@@ -472,35 +608,86 @@ async function chat(body, context = {}) {
     if (!catalog.data.some(entry => entry.id === model)) {
       throw new ApiError(400, '所选 AI 模型不可用，请刷新模型列表');
     }
+    const basePayload = {
+      model,
+      messages: request.messages,
+      ...(request.tools === undefined ? {} : { tools: request.tools }),
+      ...(request.reasoning_effort === undefined ? {} :
+        { reasoning_effort: request.reasoning_effort }),
+    };
+    const quota = await beginQuotaHold({ config, context, model, requestPayload: basePayload });
     const started = Date.now();
-    const response = await fetch(config.endpoint, {
-      method: 'POST',
-      redirect: 'error',
-      signal,
-      headers: {
-        authorization: `Bearer ${config.key}`,
-        'content-type': 'application/json',
-        accept: 'application/json',
-        ...(context.req.requestId ? { 'X-Request-Id': context.req.requestId } : {}),
-      },
-      body: JSON.stringify({ model, messages: request.messages,
-        ...(request.tools === undefined ? {} : { tools: request.tools }),
-        ...(request.reasoning_effort === undefined ? {} :
-          { reasoning_effort: request.reasoning_effort }) }),
-    });
+    let response;
+    try {
+      response = await fetch(config.endpoint, {
+        method: 'POST',
+        redirect: 'error',
+        signal,
+        headers: {
+          authorization: `Bearer ${config.key}`,
+          'content-type': 'application/json',
+          accept: 'application/json',
+          ...(context.req.requestId ? { 'X-Request-Id': context.req.requestId } : {}),
+        },
+        body: JSON.stringify({ ...basePayload, max_tokens: quota.maxTokens }),
+      });
+    } catch (err) {
+      await finishQuotaHold(quota, {
+        kind: quota.holdId ? 'ai.release' : 'ai.release_by_request',
+        payload: { reason: 'upstream_connect_error', outcome: 'upstream_error' },
+      });
+      throw err;
+    }
     log('ai.response', { status: response.status, model, messages: request.messages.length,
       tools: request.tools?.length || 0, durationMs: Date.now() - started });
     if (!response.ok) {
       try { await response.body?.cancel(); } catch (_) { /* 忽略取消失败 */ }
+      await finishQuotaHold(quota, {
+        kind: quota.holdId ? 'ai.release' : 'ai.release_by_request',
+        payload: { reason: `upstream_http_${response.status}`, outcome: 'upstream_error' },
+      });
       throw upstreamError(response.status);
     }
-    return resultData(await boundedJson(response), model);
+    let rawData;
+    let result;
+    try {
+      rawData = await boundedJson(response);
+      result = resultData(rawData, model);
+    } catch (err) {
+      await finishQuotaHold(quota, {
+        kind: quota.holdId ? 'ai.release' : 'ai.release_by_request',
+        payload: { reason: 'response_validation_failed', outcome: 'our_failure' },
+      });
+      throw err;
+    }
+    const internalUsage = internalUsageData(rawData.usage);
+    if (internalUsage) {
+      await finishQuotaHold(quota, {
+        kind: 'ai.settle',
+        payload: { outcome: 'completed', source: 'upstream', usage: internalUsage },
+      });
+    } else {
+      const outputBytes = estimateResultOutputBytes(result);
+      await finishQuotaHold(quota, {
+        kind: 'ai.settle',
+        payload: {
+          outcome: 'completed',
+          source: 'estimated',
+          usage: {
+            inputTokens: quota.estimatedInputTokens,
+            cachedInputTokens: 0,
+            outputTokens: estimateTokensFromBytes(outputBytes),
+          },
+        },
+      });
+    }
+    return result;
   });
 }
 
 // 解析上游 SSE：按行读，只处理 data: 行。
 // 增量边收边发。工具调用按 index 拼接。结束后再用 resultData 的规则生成权威结果。
-async function consumeStream(response, { emit, clock, idleMs, model }) {
+async function consumeStream(response, { emit, clock, idleMs, model, tracker = {} }) {
   const decoder = new StringDecoder('utf8');
   let pending = '';
   let bytes = 0;
@@ -509,6 +696,9 @@ async function consumeStream(response, { emit, clock, idleMs, model }) {
   let reasoning = '';
   let usage;
   const calls = new Map();
+  tracker.internalUsage = null;
+  tracker.outputBytes = 0;
+  tracker.validationFailed = false;
 
   const acceptCalls = async list => {
     if (!Array.isArray(list)) throw new ApiError(502, 'AI 服务响应无效');
@@ -533,13 +723,17 @@ async function consumeStream(response, { emit, clock, idleMs, model }) {
         if (!isPlainObject(call.function)) throw new ApiError(502, 'AI 服务响应无效');
         if (call.function.name !== undefined) {
           if (typeof call.function.name !== 'string') throw new ApiError(502, 'AI 服务响应无效');
-          if (call.function.name) entry.name = call.function.name;
+          if (call.function.name) {
+            entry.name = call.function.name;
+            tracker.outputBytes += Buffer.byteLength(call.function.name);
+          }
         }
         if (call.function.arguments !== undefined) {
           if (typeof call.function.arguments !== 'string') {
             throw new ApiError(502, 'AI 服务响应无效');
           }
           entry.arguments += call.function.arguments;
+          tracker.outputBytes += Buffer.byteLength(call.function.arguments);
           if (Buffer.byteLength(entry.arguments) > MAX_ARGUMENT_BYTES) {
             throw new ApiError(502, '工具调用格式无效');
           }
@@ -568,6 +762,8 @@ async function consumeStream(response, { emit, clock, idleMs, model }) {
     }
     const chunkUsage = usageData(data.usage);
     if (chunkUsage) usage = chunkUsage;
+    const chunkInternalUsage = internalUsageData(data.usage);
+    if (chunkInternalUsage) tracker.internalUsage = chunkInternalUsage;
     if (!Array.isArray(data.choices)) throw new ApiError(502, 'AI 服务响应无效');
     // 用量分片的 choices 是空列表。
     const delta = data.choices[0]?.delta;
@@ -578,6 +774,7 @@ async function consumeStream(response, { emit, clock, idleMs, model }) {
       if (typeof reasoningPart !== 'string') throw new ApiError(502, 'AI 服务响应无效');
       if (reasoningPart) {
         reasoning += reasoningPart;
+        tracker.outputBytes += Buffer.byteLength(reasoningPart);
         if (Buffer.byteLength(reasoning) > MAX_REASONING_TEXT) {
           throw new ApiError(502, 'AI 服务思考内容超过 512 KiB 限额');
         }
@@ -588,6 +785,7 @@ async function consumeStream(response, { emit, clock, idleMs, model }) {
       if (typeof delta.content !== 'string') throw new ApiError(502, 'AI 服务响应无效');
       if (delta.content) {
         content += delta.content;
+        tracker.outputBytes += Buffer.byteLength(delta.content);
         if (Buffer.byteLength(content) > MAX_RESPONSE_TEXT) {
           throw new ApiError(502, 'AI 服务响应内容超过 512 KiB 限额');
         }
@@ -629,7 +827,13 @@ async function consumeStream(response, { emit, clock, idleMs, model }) {
       function: { name: call.name, arguments: call.arguments } }));
   const message = { role: 'assistant', content: content === '' ? null : content };
   if (list.length) message.tool_calls = list;
-  const result = resultData({ choices: [{ message }], ...(usage ? { usage } : {}) }, model);
+  let result;
+  try {
+    result = resultData({ choices: [{ message }], ...(usage ? { usage } : {}) }, model);
+  } catch (err) {
+    tracker.validationFailed = true;
+    throw err;
+  }
   if (reasoning) result.message.reasoning_content = reasoning;
   await emit({ type: 'result', ...result });
   return result;
@@ -648,41 +852,111 @@ async function chatStream(body, context = {}, emit) {
     if (!catalog.data.some(entry => entry.id === model)) {
       throw new ApiError(400, '所选 AI 模型不可用，请刷新模型列表');
     }
+    const basePayload = {
+      model,
+      messages: request.messages,
+      ...(request.tools === undefined ? {} : { tools: request.tools }),
+      ...(request.reasoning_effort === undefined ? {} :
+        { reasoning_effort: request.reasoning_effort }),
+      stream: true,
+      stream_options: { include_usage: true },
+    };
+    const quota = await beginQuotaHold({ config, context, model, requestPayload: basePayload });
     const started = Date.now();
-    const response = await fetch(config.endpoint, {
-      method: 'POST',
-      redirect: 'error',
-      signal,
-      headers: {
-        authorization: `Bearer ${config.key}`,
-        'content-type': 'application/json',
-        accept: 'text/event-stream',
-        ...(context.req.requestId ? { 'X-Request-Id': context.req.requestId } : {}),
-      },
-      body: JSON.stringify({ model, messages: request.messages,
-        ...(request.tools === undefined ? {} : { tools: request.tools }),
-        ...(request.reasoning_effort === undefined ? {} :
-          { reasoning_effort: request.reasoning_effort }),
-        stream: true, stream_options: { include_usage: true } }),
-    });
+    let response;
+    try {
+      response = await fetch(config.endpoint, {
+        method: 'POST',
+        redirect: 'error',
+        signal,
+        headers: {
+          authorization: `Bearer ${config.key}`,
+          'content-type': 'application/json',
+          accept: 'text/event-stream',
+          ...(context.req.requestId ? { 'X-Request-Id': context.req.requestId } : {}),
+        },
+        body: JSON.stringify({ ...basePayload, max_tokens: quota.maxTokens }),
+      });
+    } catch (err) {
+      await finishQuotaHold(quota, {
+        kind: quota.holdId ? 'ai.release' : 'ai.release_by_request',
+        payload: { reason: 'upstream_connect_error', outcome: 'upstream_error' },
+      });
+      throw err;
+    }
     log('ai.response', { status: response.status, model, messages: request.messages.length,
       tools: request.tools?.length || 0, stream: true, durationMs: Date.now() - started });
     if (!response.ok) {
       try { await response.body?.cancel(); } catch (_) { /* 忽略取消失败 */ }
+      await finishQuotaHold(quota, {
+        kind: quota.holdId ? 'ai.release' : 'ai.release_by_request',
+        payload: { reason: `upstream_http_${response.status}`, outcome: 'upstream_error' },
+      });
       throw upstreamError(response.status);
     }
-    if (!response.body) throw new ApiError(502, 'AI 服务响应无效');
+    if (!response.body) {
+      await finishQuotaHold(quota, {
+        kind: quota.holdId ? 'ai.release' : 'ai.release_by_request',
+        payload: { reason: 'response_body_missing', outcome: 'our_failure' },
+      });
+      throw new ApiError(502, 'AI 服务响应无效');
+    }
     // 上游响应到达后首字节计时结束，换成空闲计时，另起总时长计时。
     clock.arm(config.streamIdleMs);
     const total = setTimeout(() => clock.expire(), config.streamMaxMs);
+    const tracker = { internalUsage: null, outputBytes: 0, validationFailed: false };
     try {
       await emit({ type: 'start', model, aiGenerated: true });
-      return await consumeStream(response, { emit, clock, idleMs: config.streamIdleMs, model });
+      const result = await consumeStream(response, { emit, clock, idleMs: config.streamIdleMs, model, tracker });
+      if (tracker.internalUsage) {
+        await finishQuotaHold(quota, {
+          kind: 'ai.settle',
+          payload: { outcome: 'completed', source: 'upstream', usage: tracker.internalUsage },
+        });
+      } else {
+        await finishQuotaHold(quota, {
+          kind: 'ai.settle',
+          payload: {
+            outcome: 'completed',
+            source: 'estimated',
+            usage: {
+              inputTokens: quota.estimatedInputTokens,
+              cachedInputTokens: 0,
+              outputTokens: estimateTokensFromBytes(tracker.outputBytes),
+            },
+          },
+        });
+      }
+      return result;
     } catch (error) {
       // 流中途失败记日志，不带正文、思考内容或密钥。
       if (error instanceof ApiError) {
         log('ai.dispatch_failed', { phase: 'stream', status: error.status,
           durationMs: Date.now() - started }, 'error');
+      }
+      if (tracker.validationFailed) {
+        await finishQuotaHold(quota, {
+          kind: quota.holdId ? 'ai.release' : 'ai.release_by_request',
+          payload: { reason: 'response_validation_failed', outcome: 'our_failure' },
+        });
+      } else if (tracker.internalUsage) {
+        await finishQuotaHold(quota, {
+          kind: 'ai.settle',
+          payload: { outcome: 'interrupted', source: 'upstream', usage: tracker.internalUsage },
+        });
+      } else {
+        await finishQuotaHold(quota, {
+          kind: 'ai.settle',
+          payload: {
+            outcome: 'interrupted',
+            source: 'estimated',
+            usage: {
+              inputTokens: quota.estimatedInputTokens,
+              cachedInputTokens: 0,
+              outputTokens: estimateTokensFromBytes(tracker.outputBytes),
+            },
+          },
+        });
       }
       throw error;
     } finally {

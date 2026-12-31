@@ -4,6 +4,9 @@ const cors = require('cors');
 const path = require('node:path');
 
 require('./identity'); // Validate the session secret before database migrations.
+const quotaService = require('./quota-service');
+quotaService.validateConfig(); // Fail fast on invalid or partial optional quota service config.
+const quotaOutbox = require('./quota-outbox');
 const db = require('./db');
 
 const authRoutes = require('./routes/auth');
@@ -92,7 +95,10 @@ app.use((err, req, res, _next) => {
 const PORT = Number(process.env.PORT) || 3000;
 // 等数据库初始化（建表/迁移/种子）完成后再对外监听；失败则拒绝启动。
 db.ready
-  .then(() => {
+  .then(async () => {
+    if (quotaService.isEnabled()) {
+      await quotaOutbox.startWorker();
+    }
     app.listen(PORT, () => {
       console.log(
         `azurekiln-qfli-server listening on http://0.0.0.0:${PORT} (db: ${db.driver})`,

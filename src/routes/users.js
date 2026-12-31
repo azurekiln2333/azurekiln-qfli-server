@@ -137,7 +137,9 @@ router.post('/me/deactivate', authRequired, async (req, res) => {
   if (!user.gateway_user_id) throw new gateway.ApiError(409, '该账号未绑定登录网关，请联系管理员注销');
   let result;
   try {
-    result = await deactivate.deactivateUser(user);
+    result = await deactivate.deactivateUser(user, {
+      confirmPending: req.body?.confirmPending === true,
+    });
   } catch (err) {
     // 网关注销失败时本地数据与会话保留（设计如此）。
     // 必须留一条失败审计，否则事后无法证明用户曾发起过注销。
