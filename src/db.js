@@ -7,6 +7,7 @@ const { migrateSqliteUserIds, migrateMysqlUserIds } = require('./user-id-migrati
 const { migrateSqliteEntityIds, migrateMysqlEntityIds } = require('./entity-id-migration');
 const { migrateModerationSqlite, migrateModerationMysql } = require('./moderation-migration');
 const { migrateRelayGrantsSqlite, migrateRelayGrantsMysql } = require('./relay-grant-migration');
+const { migrateQuotaSqlite, migrateQuotaMysql } = require('./quota-migration');
 const { createId } = require('./entity-id');
 
 // 审计留存期：与 src/audit.js 的 RETENTION_DAYS 同源，避免代码与清理口径不一致。
@@ -316,6 +317,7 @@ CREATE TABLE IF NOT EXISTS terminal_coord (
   for (const z of SEED_ZONES) insertZone.run(createId('zones'), z.key, z.name, z.sort);
   // 2026-11 合规整改：审核相关列与表，独立迁移块。
   db.moderationMigrated = migrateModerationSqlite(sqlite);
+  migrateQuotaSqlite(sqlite);
   await seedTasks((sql, params) => sqlite.prepare(sql).run(...params));
 }
 
@@ -531,6 +533,7 @@ async function initMysql(pool, cfg) {
   }
   // 2026-11 合规整改：审核相关列与表，独立迁移块。
   db.moderationMigrated = await migrateModerationMysql(pool);
+  await migrateQuotaMysql(pool);
   await seedTasks((sql, params) => pool.query(sql.replace('INSERT OR IGNORE', 'INSERT IGNORE'), params));
 }
 

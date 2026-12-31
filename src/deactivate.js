@@ -9,6 +9,8 @@ const db = require('./db');
 const gateway = require('./gateway');
 const { log, stage } = require('./logging');
 const { anonymize } = require('./anonymize');
+const quotaService = require('./quota-service');
+const quotaOutbox = require('./quota-outbox');
 
 const CONFIRM_PHRASE = 'DEACTIVATE';
 const ERASE_TIMEOUT_MS = 15000;
@@ -151,8 +153,29 @@ async function deidentifyAudit(tx, userId) {
   return anonymized;
 }
 
-async function deactivateUser(user) {
+function extractPendingItems(check) {
+  if (!check || typeof check !== 'object') return [];
+  if (Array.isArray(check.pendingItems)) return check.pendingItems;
+  if (Array.isArray(check.items)) return check.items;
+  return [];
+}
+
+async function deactivateUser(user, options = {}) {
   const requestId = crypto.randomUUID();
+  const quotaEnabled = quotaService.isEnabled();
+  if (quotaEnabled) {
+    const check = await quotaService.closingCheck({ userId: user.id, requestId });
+    const pendingItems = extractPendingItems(check);
+    const hasPending = pendingItems.length > 0 || check?.canClose === false;
+    if (hasPending && (check?.blocked === true || check?.blocking === true || !options.confirmPending)) {
+      throw new gateway.ApiError(
+        409,
+        '当前账号存在待处理项目，请确认后再继续注销',
+        { errorKey: 'quota.closing_confirmation_required', pendingItems },
+      );
+    }
+  }
+
   const gatewayResult = await eraseGatewayAccount({
     gatewayUserId: user.gateway_user_id,
     requestId,
@@ -163,11 +186,23 @@ async function deactivateUser(user) {
     if (removeUserDirectory(root, `u${user.id}`)) removed.push(root);
   }
 
+  const closeRequestKey = `account.close:${user.id}:${requestId}`;
   const anonymizedId = await db.transaction(async (tx) => {
     const identity = await deidentifyAudit(tx, user.id);
     await deleteUserRows(tx, user.id);
+    if (quotaEnabled) {
+      await quotaOutbox.insertAccountClose(tx, {
+        requestKey: closeRequestKey,
+        userId: user.id,
+        reason: 'user_request',
+      });
+    }
     return identity;
   });
+
+  if (quotaEnabled) {
+    await quotaOutbox.deliverByRequestKey(closeRequestKey);
+  }
 
   return {
     status: 'deactivated',
