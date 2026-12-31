@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QFLI Sync Dashboard &amp; Admin Console</title>
+  <link rel="stylesheet" href="/dashboard/vendor/azurekiln-webui.layered.css">
+  <link rel="stylesheet" href="/dashboard/vendor/azurekiln-webui-console.layered.css">
+  <link rel="stylesheet" href="/dashboard/vendor/azurekiln-webui-icons.layered.css">
+  <link rel="stylesheet" href="/dashboard/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">QF</span>
+        <div>
+          <h1 class="brand-title">Sync Dashboard</h1>
+          <p class="brand-subtitle">Remote Workspace &amp; Site Operations Console</p>
+        </div>
+      </div>
+
+      <nav id="main-nav" class="nav-tabs" hidden aria-label="Console Sections">
+        <button type="button" class="nav-tab is-active" data-tab="workbench">
+          <i class="ak-ico ak-ico-folder is-sm" aria-hidden="true"></i>
+          <span>Sync Workbench</span>
+        </button>
+        <button type="button" id="admin-tab-btn" class="nav-tab" data-tab="admin" hidden>
+          <i class="ak-ico ak-ico-shield is-sm" aria-hidden="true"></i>
+          <span>Admin Console</span>
+        </button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button
+          type="button"
+          id="theme-toggle-btn"
+          class="btn btn-ghost btn-sm"
+          aria-label="Switch color theme"
+          title="Switch light/dark theme"
+        >
+          <i id="theme-toggle-icon" class="ak-ico ak-ico-moon is-sm" aria-hidden="true"></i>
+          <span id="theme-toggle-label">Dark</span>
+        </button>
+
+        <div id="session-controls" class="session-controls" hidden>
+          <div class="user-pill">
+            <i class="ak-ico ak-ico-user is-sm" aria-hidden="true"></i>
+            <span id="user-display-name" class="user-name"></span>
+            <span id="user-role-badge" class="badge badge-neutral">User</span>
+          </div>
+          <button type="button" id="refresh-all-btn" class="btn btn-secondary btn-sm">
+            <i class="ak-ico ak-ico-refresh is-sm" aria-hidden="true"></i>
+            <span>Refresh</span>
+          </button>
+          <button type="button" id="logout-btn" class="btn btn-ghost btn-sm">
+            <i class="ak-ico ak-ico-logout is-sm" aria-hidden="true"></i>
+            <span>Sign Out</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <div id="global-alert" class="alert" role="status" hidden></div>
+
+      <!-- Authentication View -->
+      <section id="auth-view" class="auth-layout">
+        <div class="card auth-card">
+          <div class="card-header">
+            <h2>Sign In to Remote Workspace</h2>
+            <p class="muted">Authenticate with your server account to inspect synced projects, upload workspace files, and monitor relay nodes.</p>
+          </div>
+
+          <form id="login-form" class="form-stack">
+            <label class="field">
+              <span>Username</span>
+              <input id="login-username" name="username" type="text" autocomplete="username" required maxlength="255" placeholder="Enter username">
+            </label>
+            <label class="field">
+              <span>Password</span>
+              <input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="72" placeholder="Enter password">
+            </label>
+
+            <details class="optional-fields">
+              <summary>Additional verification fields (optional)</summary>
+              <div class="form-stack compact-top">
+                <div class="field-row">
+                  <label class="field grow">
+                    <span>Captcha Code</span>
+                    <input id="login-captcha-code" name="captchaCode" type="text" maxlength="16" placeholder="Optional">
+                  </label>
+                  <button type="button" id="load-captcha-btn" class="btn btn-secondary btn-sm align-end">Load Captcha</button>
+                </div>
+                <div id="captcha-preview" class="captcha-preview" hidden></div>
+                <label class="field">
+                  <span>Email Verification Code</span>
+                  <input id="login-email-code" name="emailCode" type="text" maxlength="16" placeholder="Optional">
+                </label>
+                <label class="field">
+                  <span>TOTP Code</span>
+                  <input id="login-totp-code" name="totpCode" type="text" maxlength="32" placeholder="Optional">
+                </label>
+              </div>
+            </details>
+
+            <button type="submit" id="login-submit-btn" class="btn btn-primary">
+              <i class="ak-ico ak-ico-login is-sm" aria-hidden="true"></i>
+              <span>Sign In</span>
+            </button>
+          </form>
+
+          <div class="divider"><span>or sign in with gateway code</span></div>
+
+          <form id="oauth-code-form" class="form-stack">
+            <div class="field-row">
+              <button type="button" id="oauth-open-btn" class="btn btn-secondary btn-sm">Open Gateway Sign-In</button>
+              <input id="oauth-code-input" type="text" maxlength="128" placeholder="Paste one-time login code" class="grow">
+              <button type="submit" class="btn btn-secondary btn-sm">Complete</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- Personal Project Sync Workbench -->
+      <section id="workbench-view" class="console-section" hidden>
+        <div class="grid-two">
+          <article class="card">
+            <div class="card-header row-between">
+              <div>
+                <h2>Account Limits &amp; Storage</h2>
+                <p class="muted">Remote workspace usage on this server</p>
+              </div>
+              <span class="badge badge-ok">Local Storage</span>
+            </div>
+            <div id="storage-metrics" class="metrics-grid"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-header row-between">
+              <div>
+                <h2>Account Quota &amp; Usage Report</h2>
+                <p class="muted">Read-only summary from optional quota service</p>
+              </div>
+              <span id="account-quota-badge" class="badge badge-neutral">Not Configured</span>
+            </div>
+            <div id="account-quota-body" class="quota-body"></div>
+          </article>
+        </div>
+
+        <div class="grid-workbench">
+          <article class="card">
+            <div class="card-header row-between">
+              <div>
+                <h2>Synced Cloud Projects</h2>
+                <p class="muted">Select a project to inspect manifests and sync files</p>
+              </div>
+              <button type="button" id="refresh-projects-btn" class="btn btn-secondary btn-sm">
+                <i class="ak-ico ak-ico-refresh is-sm" aria-hidden="true"></i>
+                <span>Reload</span>
+              </button>
+            </div>
+
+            <form id="create-project-form" class="inline-form">
+              <input id="new-project-name" type="text" maxlength="40" required placeholder="New project name (1-40 chars)">
+              <button type="submit" class="btn btn-primary btn-sm">
+                <i class="ak-ico ak-ico-plus is-sm" aria-hidden="true"></i>
+                <span>Create</span>
+              </button>
+            </form>
+
+            <div id="projects-list" class="project-list" aria-live="polite"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-header row-between">
+              <div>
+                <h2 id="manifest-heading">Project File Manifest</h2>
+                <p id="manifest-subheading" class="muted">Choose a project from the left to view files, revisions, hashes, and upload updates.</p>
+              </div>
+              <div class="action-group">
+                <button type="button" id="refresh-files-btn" class="btn btn-secondary btn-sm" hidden>Reload Files</button>
+                <button type="button" id="delete-project-btn" class="btn btn-danger btn-sm" hidden>
+                  <i class="ak-ico ak-ico-trash is-sm" aria-hidden="true"></i>
+                  <span>Delete Project</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="upload-panel" class="upload-panel" hidden>
+              <div class="upload-controls">
+                <label class="field grow">
+                  <span>Target Path Prefix (optional)</span>
+                  <input id="upload-prefix" type="text" maxlength="256" placeholder="e.g. src/ or leave blank for root">
+                </label>
+                <label class="file-picker-btn btn btn-secondary btn-sm">
+                  <i class="ak-ico ak-ico-file-text is-sm" aria-hidden="true"></i>
+                  <span>Select Files</span>
+                  <input id="upload-files-input" type="file" multiple hidden>
+                </label>
+                <label class="file-picker-btn btn btn-secondary btn-sm">
+                  <i class="ak-ico ak-ico-folder is-sm" aria-hidden="true"></i>
+                  <span>Select Folder</span>
+                  <input id="upload-folder-input" type="file" webkitdirectory multiple hidden>
+                </label>
+                <button type="button" id="upload-sync-btn" class="btn btn-primary btn-sm" disabled>
+                  <i class="ak-ico ak-ico-upload is-sm" aria-hidden="true"></i>
+                  <span>Sync Selected</span>
+                </button>
+              </div>
+              <div id="upload-queue" class="upload-queue" hidden></div>
+              <div id="upload-progress-wrap" class="progress-wrap" hidden>
+                <div class="progress-track"><div id="upload-progress-bar" class="progress-fill"></div></div>
+                <span id="upload-progress-label" class="muted small-text"></span>
+              </div>
+              <div id="upload-result" class="upload-result" hidden></div>
+            </div>
+
+            <div id="file-manifest-container" class="table-wrap"></div>
+
+            <div id="file-preview-panel" class="preview-panel" hidden>
+              <div class="row-between">
+                <strong id="preview-file-path"></strong>
+                <div class="action-group">
+                  <button type="button" id="download-preview-btn" class="btn btn-secondary btn-sm">
+                    <i class="ak-ico ak-ico-download is-sm" aria-hidden="true"></i>
+                    <span>Download</span>
+                  </button>
+                  <button type="button" id="close-preview-btn" class="btn btn-ghost btn-sm">Close</button>
+                </div>
+              </div>
+              <pre id="preview-file-content" class="code-preview"></pre>
+            </div>
+          </article>
+        </div>
+
+        <article class="card">
+          <div class="card-header row-between">
+            <div>
+              <h2>Online Devices &amp; Relay Nodes</h2>
+              <p class="muted">Active device links and recent relay authorization grants</p>
+            </div>
+            <div class="action-group">
+              <button type="button" id="mint-relay-grant-btn" class="btn btn-secondary btn-sm">
+                <i class="ak-ico ak-ico-key is-sm" aria-hidden="true"></i>
+                <span>Request Relay Grant</span>
+              </button>
+              <button type="button" id="refresh-relay-btn" class="btn btn-ghost btn-sm">Refresh</button>
+            </div>
+          </div>
+          <div id="relay-grant-notice" class="notice-box" hidden></div>
+          <div id="relay-status-body"></div>
+        </article>
+      </section>
+
+      <!-- Admin Site Operations Console -->
+      <section id="admin-view" class="console-section" hidden>
+        <div class="section-bar row-between">
+          <div>
+            <h2>Admin Site Operations Console</h2>
+            <p class="muted">Runtime health, aggregate usage, relay status, moderation/audit overview, and optional quota service site summary</p>
+          </div>
+          <button type="button" id="refresh-admin-btn" class="btn btn-primary btn-sm">
+            <i class="ak-ico ak-ico-refresh is-sm" aria-hidden="true"></i>
+            <span>Refresh Overview</span>
+          </button>
+        </div>
+
+        <div class="grid-two">
+          <article class="card">
+            <div class="card-header row-between">
+              <h3>Server Runtime &amp; Health</h3>
+              <span id="admin-health-badge" class="badge badge-ok">Healthy</span>
+            </div>
+            <div id="admin-runtime-metrics" class="kv-grid"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-header row-between">
+              <h3>Optional Quota Service Site Summary</h3>
+              <span id="admin-quota-badge" class="badge badge-neutral">Not Configured</span>
+            </div>
+            <div id="admin-quota-body" class="quota-body"></div>
+          </article>
+        </div>
+
+        <article class="card">
+          <div class="card-header">
+            <h3>Site Aggregate Counts</h3>
+          </div>
+          <div id="admin-counts-grid" class="metrics-grid metrics-grid-wide"></div>
+        </article>
+
+        <div class="grid-two">
+          <article class="card">
+            <div class="card-header">
+              <h3>Relay Overview</h3>
+            </div>
+            <div id="admin-relay-metrics" class="kv-grid"></div>
+          </article>
+
+          <article class="card">
+            <div class="card-header">
+              <h3>Moderation &amp; Audit Summary</h3>
+            </div>
+            <div id="admin-moderation-metrics" class="kv-grid"></div>
+          </article>
+        </div>
+
+        <article class="card">
+          <div class="card-header row-between">
+            <h3>Recent Audit Events</h3>
+            <span id="admin-audit-count" class="muted small-text"></span>
+          </div>
+          <div id="admin-audit-table" class="table-wrap"></div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="/dashboard/app.js"></script>
+</body>
+</html>

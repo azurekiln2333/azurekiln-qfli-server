@@ -13,7 +13,7 @@ services:
       - .env
     environment:
       NODE_ENV: production
-      PORT: "${PORT:-3000}"
+      PORT: "${PORT:-12519}"
       QFLI_DATA_DIR: /app/data
       HOME: /tmp
     volumes:
@@ -39,7 +39,7 @@ services:
         max-size: 10m
         max-file: "3"
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||12519)+'/api/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
       timeout: 6s
       start_period: 30s

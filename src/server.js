@@ -18,12 +18,13 @@ const aiRoutes = require('./routes/ai');
 const reportRoutes = require('./routes/reports');
 const moderationAdminRoutes = require('./routes/moderation-admin');
 const relayRoutes = require('./routes/relay');
+const dashboardRoutes = require('./routes/dashboard');
 const { ApiError } = require('./gateway');
 const { realnameRequired } = require('./client-context');
 const { log, requestContext } = require('./logging');
 
 // Express 4 does not forward rejected route/middleware promises automatically.
-for (const router of [authRoutes, userRoutes, postRoutes, commentRoutes, terminalRoutes, auditRoutes, cloudRoutes, sqlRoutes, aiRoutes, reportRoutes, moderationAdminRoutes, relayRoutes]) {
+for (const router of [authRoutes, userRoutes, postRoutes, commentRoutes, terminalRoutes, auditRoutes, cloudRoutes, sqlRoutes, aiRoutes, reportRoutes, moderationAdminRoutes, relayRoutes, dashboardRoutes]) {
   for (const layer of router.stack) {
     for (const handler of layer.route ? layer.route.stack : [layer]) {
       const original = handler.handle;
@@ -75,7 +76,14 @@ app.use('/api', realnameRequired, cloudRoutes);
 app.use('/api', auditRoutes);
 app.use('/api', realnameRequired, reportRoutes);
 app.use('/api/admin', moderationAdminRoutes);
+app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/ai', realnameRequired, aiRoutes);
+
+const dashboardDir = path.join(__dirname, '..', 'public', 'dashboard');
+app.use('/dashboard', express.static(dashboardDir));
+app.get('/dashboard/*', (_req, res) => {
+  res.sendFile(path.join(dashboardDir, 'index.html'));
+});
 
 // 统一错误处理：不让异常拖垮进程。
 app.use((err, req, res, _next) => {
@@ -89,7 +97,7 @@ app.use((err, req, res, _next) => {
   res.status(500).json({ error: '服务器内部错误', requestId: req.requestId });
 });
 
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = Number(process.env.PORT) || 12519;
 // 等数据库初始化（建表/迁移/种子）完成后再对外监听；失败则拒绝启动。
 db.ready
   .then(() => {

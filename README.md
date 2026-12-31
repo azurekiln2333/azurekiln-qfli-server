@@ -101,7 +101,7 @@ SMTP 未配置或实际发送失败时显示错误，不宣称已经发送验证
 在本目录 `.env` 填写（全部变量见 `.env.example`）：
 
 ```ini
-PORT=3000
+PORT=12519
 NODE_ENV=production
 QFLI_JWT_SECRET=填写至少32位随机密钥
 DB_DRIVER=mysql
